@@ -24,7 +24,8 @@ jobs:
           cache: pip
 
       - name: Install dependencies
-        run: pip install -r requirements.txt
+        # requirements-browser.txt adds Playwright; GitHub's Ubuntu machines already have Chrome
+        run: pip install -r requirements.txt -r requirements-browser.txt
 
       - name: Run the tests
         run: python -m pytest -q

@@ -28,6 +28,7 @@ function readForm() {
     login_username: data.get("login_username").trim(),
     login_password: data.get("login_password"),
     cookies: data.get("cookies").trim(),
+    use_browser: data.get("use_browser") === "on",
     authorized: document.getElementById("authorized").checked,
   };
 }

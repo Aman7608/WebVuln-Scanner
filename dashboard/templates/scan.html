@@ -51,6 +51,19 @@
     </div>
   </fieldset>
 
+  {% if browser_available %}
+  <label class="check browser-option">
+    <input type="checkbox" name="use_browser" id="use_browser">
+    <span><strong>Use a real browser (for JavaScript apps)</strong><br>
+      <small class="dim">Opens the site in a hidden Edge/Chrome so pages, links and API calls made by JavaScript are
+        found too (Angular/React/Vue apps such as Juice Shop), and checks for DOM-based XSS. Slower: use it for
+        JavaScript-heavy sites.</small></span>
+  </label>
+  {% elif not public_mode and not playwright_installed %}
+  <p class="dim small-note">Real-browser scanning for JavaScript apps is available after
+    <code>pip install -r requirements-browser.txt</code>.</p>
+  {% endif %}
+
   <label class="field">
     <span>Excluded paths</span>
     <input type="text" name="exclude_paths" value="{{ excluded_paths }}" autocomplete="off">

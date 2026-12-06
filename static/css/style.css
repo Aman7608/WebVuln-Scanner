@@ -412,3 +412,5 @@ textarea { min-height: 130px; resize: vertical; }
 .users-table td:nth-child(2), .users-table td:nth-child(4), .users-table td:nth-child(5) { white-space: nowrap; }
 .auth-card .btn-small { width: auto; padding: 4px 10px; }
 .auth-card a.btn { text-align: center; }
+.browser-option { align-items: flex-start; }
+.browser-option input { margin-top: 3px; }

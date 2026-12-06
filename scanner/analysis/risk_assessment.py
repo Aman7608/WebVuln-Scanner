@@ -34,6 +34,7 @@ RISK_RATINGS = {
     "sql_injection":        (5, 4),  # can read or change the whole database
     "stored_xss":           (5, 4),  # attacker JavaScript runs for EVERY visitor of a page
     "reflected_xss":        (4, 4),  # can run attacker JavaScript in a victim's browser
+    "dom_xss":              (4, 4),  # same harm as reflected XSS, but done by the page's own JavaScript
     "sensitive_file":       (5, 4),  # secrets such as passwords or source code exposed
     "open_redirect":        (3, 3),  # helps phishing by abusing a trusted domain
     "exposed_resource":     (3, 3),  # admin pages, backups, directory listings

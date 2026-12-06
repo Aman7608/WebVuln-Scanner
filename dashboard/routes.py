@@ -30,6 +30,7 @@ from dashboard.security import audit, can_see_scan, login_required
 from database import db
 from reports.report_generator import (generate_csv_report, generate_html_report,
                                       generate_json_report, generate_pdf_report)
+from scanner.engine.browser import browser_option_available, playwright_installed
 from scanner.engine.scan_engine import (DEFAULT_MODULES, QuotaError, build_config,
                                         build_secrets, cancel_scan, create_scan)
 from scanner.target_manager import TargetError
@@ -89,7 +90,9 @@ def new_scan():
                            modules=MODULE_LABELS, default_modules=DEFAULT_MODULES,
                            allowed_hosts=[] if public else settings.ALLOWED_HOSTS,
                            verified_hosts=verified,
-                           excluded_paths=", ".join(settings.DEFAULT_EXCLUDED_PATHS))
+                           excluded_paths=", ".join(settings.DEFAULT_EXCLUDED_PATHS),
+                           browser_available=browser_option_available(),
+                           playwright_installed=playwright_installed())
 
 
 @dashboard_bp.route("/scans/<int:scan_id>")

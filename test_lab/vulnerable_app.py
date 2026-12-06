@@ -66,6 +66,9 @@ def make_database():
         INSERT INTO users VALUES (1, 'admin', 'not-a-real-password');
         CREATE TABLE orders (id INTEGER PRIMARY KEY, status TEXT);
         INSERT INTO orders VALUES (1, 'shipped'), (2, 'packing');
+        CREATE TABLE catalog (name TEXT, category TEXT);
+        INSERT INTO catalog VALUES ('Python for Beginners', 'books'), ('Web Security Basics', 'books'),
+                                   ('Space Chess', 'games'), ('Puzzle Island', 'games');
         """
     )
     return connection
@@ -185,6 +188,9 @@ CARDS = [
      "A login page with a hidden token. The test account is shown on the page. Behind it is a hidden XSS bug.", None),
     ("JavaScript", "Shop app", "/shop", "info",
      "The page has no links - its API address is only inside a JavaScript file.", None),
+    ("JavaScript", "Book & game store (single-page app)", "/spa", "vulnerable",
+     "Everything is built by JavaScript. Its bugs (DOM XSS and a hidden API with SQL injection) can only "
+     "be found with the scanner's real-browser option.", "<b>hello</b>"),
     ("Forms", "Contact form", "/contact", "safe",
      "A form that escapes what you type. Should give no findings.", "<b>hello</b>"),
     ("Pages", "About", "/about", "info",
@@ -612,6 +618,106 @@ def api_items():
     term = request.args.get("search", "")
     # BUG: SQL injection in a JSON API (like many single-page apps have)
     sql = f"SELECT name FROM products WHERE name LIKE '%{term}%'"
+    try:
+        with DATABASE_LOCK:
+            rows = DATABASE.execute(sql).fetchall()
+    except sqlite3.Error as error:
+        return Response(json.dumps({"error": f"SQLITE_ERROR: {error}"}), status=500,
+                        mimetype="application/json")
+    return Response(json.dumps([name for (name,) in rows]), mimetype="application/json")
+
+
+# ---------------- A real single-page app (needs a browser to scan) ----------------
+@lab.route("/spa")
+def spa():
+    # The HTML is almost empty: spa.js builds the menu, the pages and the API calls
+    return page("Book & game store", """<div class="card">
+<nav id="spa-nav" class="chips">Loading menu...</nav>
+<div id="spa-view" class="result" style="margin-top:14px">Loading...</div>
+</div>
+<script src="/assets/spa.js"></script>""", kind="vulnerable", lesson={
+        "bug": "This is a single-page app: JavaScript builds every link, page and API call. "
+               "<strong>1)</strong> The search route writes the text after <code>#/search?q=</code> into the "
+               "page with innerHTML (DOM-based XSS - the server never even sees it). "
+               "<strong>2)</strong> The product lists come from an API whose address is put together in code, "
+               "and that API has an SQL injection.",
+        "try": "<b>hello</b>",
+        "try_note": " - use the search box in the app: the word turns bold. Then try the safe search route.",
+        "fix": "Use textContent instead of innerHTML, and a parameterized query in the API. "
+               "The normal scanner finds neither bug; the real-browser option finds both.",
+    })
+
+
+SPA_JS = r"""
+// Book & game store - a tiny single-page app for testing WebVuln Scanner.
+// Everything below happens in the browser, so a scanner that only reads HTML sees nothing.
+(function () {
+  var nav = document.getElementById("spa-nav");
+  var view = document.getElementById("spa-view");
+  nav.innerHTML =
+    '<a class="chip" href="#/products?category=books">Books</a> ' +
+    '<a class="chip" href="#/products?category=games">Games</a> ' +
+    '<a class="chip" href="#/search?q=chess">Search</a> ' +
+    '<a class="chip" href="#/search-safe?q=chess">Safe search</a>';
+
+  // The API address is assembled at run time, so reading this file as text does not reveal it
+  var slash = String.fromCharCode(47);
+  var api = slash + ["api", "catalog"].join(slash);
+
+  function searchBox(route, value) {
+    return '<form id="spa-search"><input type="text" id="spa-q" placeholder="Search books and games"> ' +
+           '<input type="submit" value="Search"></form>';
+  }
+
+  function render() {
+    var hash = location.hash.slice(1) || (slash + "products?category=books");
+    var parts = hash.split("?");
+    var route = parts[0];
+    var params = new URLSearchParams(parts[1] || "");
+
+    if (route === slash + "search") {
+      // BUG (DOM XSS): the search word is written into the page as HTML
+      view.innerHTML = searchBox() + "<p>Results for: " + (params.get("q") || "") + "</p>";
+    } else if (route === slash + "search-safe") {
+      // SAFE: textContent shows the word as plain text
+      view.innerHTML = searchBox();
+      var p = document.createElement("p");
+      p.textContent = "Results for: " + (params.get("q") || "");
+      view.appendChild(p);
+    } else {
+      var category = params.get("category") || "books";
+      view.textContent = "Loading " + category + "...";
+      fetch(api + "?category=" + encodeURIComponent(category))
+        .then(function (r) { return r.json(); })
+        .then(function (items) {
+          view.textContent = Array.isArray(items) ? items.join(" - ") : "Could not load the list.";
+        });
+    }
+    var form = document.getElementById("spa-search");
+    if (form) {
+      form.addEventListener("submit", function (event) {
+        event.preventDefault();
+        var target = route === slash + "search-safe" ? "search-safe" : "search";
+        location.hash = slash + target + "?q=" + encodeURIComponent(document.getElementById("spa-q").value);
+      });
+    }
+  }
+  window.addEventListener("hashchange", render);
+  render();
+})();
+"""
+
+
+@lab.route("/assets/spa.js")
+def spa_js():
+    return Response(SPA_JS, mimetype="application/javascript")
+
+
+@lab.route("/api/catalog")
+def api_catalog():
+    category = request.args.get("category", "books")
+    # BUG: SQL injection in an API that only the JavaScript knows about
+    sql = f"SELECT name FROM catalog WHERE category = '{category}'"
     try:
         with DATABASE_LOCK:
             rows = DATABASE.execute(sql).fetchall()

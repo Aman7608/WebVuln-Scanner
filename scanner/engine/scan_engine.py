@@ -26,7 +26,9 @@ import logging
 from config import settings
 from database import db
 from scanner.analysis.findings_collector import FindingsCollector
+from scanner.crawler.browser_crawler import BrowserCrawler, page_key
 from scanner.crawler.crawler import Crawler
+from scanner.engine.browser import BrowserNotAvailable, browser_option_available
 from scanner.engine.auth import LoginError, apply_cookie_string, login_with_form
 from scanner.engine.request_handler import RequestHandler, RequestLimitReached, ScanCancelled
 from scanner.engine.secret_box import encrypt_secrets
@@ -37,6 +39,7 @@ from scanner.vulnerabilities.header_analyzer import scan_headers
 from scanner.vulnerabilities.redirect_scanner import scan_redirects
 from scanner.vulnerabilities.sqli_scanner import scan_sqli
 from scanner.vulnerabilities.stored_xss_scanner import scan_stored_xss
+from scanner.vulnerabilities.dom_xss_scanner import scan_dom_xss
 from scanner.vulnerabilities.xss_scanner import scan_xss
 
 logger = logging.getLogger(__name__)
@@ -93,6 +96,8 @@ def build_config(form):
         "login_url": (form.get("login_url") or "").strip(),
         "login_username": (form.get("login_username") or "").strip()[:100],
         "uses_cookie": bool((form.get("cookies") or "").strip()),
+        # Real browser for JavaScript apps (local mode only, and only if Playwright is installed)
+        "use_browser": bool(form.get("use_browser")) and browser_option_available(),
     }
 
 
@@ -207,13 +212,38 @@ def run_scan(db_path, scan_id, target_url, config, secrets=None, user_id=None):
         pages = crawl.pages
         db.save_discovered_urls(db_path, scan_id, pages, "crawler")
         points = crawl.injection_points
+        hash_routes = []
+
+        # ---- Optional: crawl again with a real browser, for JavaScript-built pages
+        if config.get("use_browser"):
+            progress(32, "Opening the site in a real browser (JavaScript pages)")
+            browser_crawl = BrowserCrawler(
+                handler, target_url, max_depth=config["max_depth"], max_pages=config["max_pages"],
+                extra_start_urls=extra_start_urls,
+                progress_callback=lambda done, total: progress(
+                    32 + 8 * done / total, f"Browser crawl: {done} pages opened"),
+            ).crawl()
+            known = {page_key(p["url"]) for p in pages}
+            new_pages = [p for p in browser_crawl.pages if page_key(p["url"]) not in known]
+            pages = pages + new_pages
+            db.save_discovered_urls(db_path, scan_id, new_pages, "browser")
+            db.save_discovered_urls(db_path, scan_id, [
+                {"url": call["url"], "status_code": None, "depth": None}
+                for call in browser_crawl.api_calls], "browser-api")
+            known_points = {(p.method, p.url, tuple(sorted(p.params))) for p in points}
+            points = points + [p for p in browser_crawl.injection_points
+                               if (p.method, p.url, tuple(sorted(p.params))) not in known_points]
+            hash_routes = browser_crawl.hash_routes
 
         # ---- Steps 2-6: each module that the user selected
         steps = [
             ("headers", 45, "Checking security headers",
              lambda: scan_headers(handler, target_url, collector)),
-            ("xss", 60, f"Testing {len(points)} input points for XSS",
+            ("xss", 57, f"Testing {len(points)} input points for XSS",
              lambda: scan_xss(handler, points, collector)),
+            ("dom_xss", 61, "Testing for DOM-based XSS in the real browser",
+             lambda: scan_dom_xss(handler, target_url, [p["url"] for p in pages], hash_routes,
+                                  collector)),
             ("stored_xss", 65, "Testing forms for stored XSS",
              lambda: scan_stored_xss(handler, points, [p["url"] for p in pages], collector)),
             ("sqli", 75, "Testing for SQL injection",
@@ -228,7 +258,11 @@ def run_scan(db_path, scan_id, target_url, config, secrets=None, user_id=None):
         ]
         start_percent = 40
         for name, end_percent, label, action in steps:
-            if name not in modules:
+            if name == "dom_xss":
+                # DOM XSS needs the browser, and runs as part of the XSS checks
+                if not (config.get("use_browser") and "xss" in modules):
+                    continue
+            elif name not in modules:
                 continue
             progress(start_percent, label)
             if handler.is_cancelled():
@@ -255,7 +289,7 @@ def run_scan(db_path, scan_id, target_url, config, secrets=None, user_id=None):
         db.finish_scan(db_path, scan_id, len(pages), handler.request_count,
                        note="Cancelled by the user", cancelled=True)
 
-    except (TargetError, LoginError) as error:
+    except (TargetError, LoginError, BrowserNotAvailable) as error:
         db.finish_scan(db_path, scan_id, len(pages), handler.request_count, str(error))
     except Exception as error:  # never leave a scan stuck at "running"
         logger.exception("Scan %s crashed", scan_id)

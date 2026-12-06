@@ -1,0 +1,4 @@
+# Optional: the real-browser option for JavaScript-heavy sites (Juice Shop, React, Angular ...).
+# It uses Microsoft Edge or Google Chrome if installed; otherwise run:
+#   python -m playwright install chromium
+playwright==1.65.3

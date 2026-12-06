@@ -36,6 +36,8 @@ and for testing your own apps, not for replacing professional tools.
 | **Target management** | Validates the URL (http/https only), only allows hosts on an allowlist, blocks private/internal IPs that are not allowlisted, always blocks cloud metadata IPs, and limits timeouts and requests |
 | **Web crawler** | Finds pages by following links (same site only), reads forms and input fields, collects URL parameters, skips duplicates, stops at a max depth and max page count |
 | **JavaScript endpoint discovery** | Reads the site's `.js` files as text and picks out API paths like `/rest/products/search?q=` (also inside template strings), so single-page apps such as Juice Shop can be tested |
+| **Real-browser option** (optional) | For JavaScript apps (Angular, React, Vue): opens the site in a hidden Edge/Chrome so pages, links and API calls made by JavaScript are found, plus routes like `#/search` and route names inside the JavaScript bundle. The browser keeps every safety rule: other websites and internal addresses are blocked, and it is pinned to the IP address the scanner checked |
+| **DOM-based XSS** (with the browser option) | Puts the harmless marker into the URL or after the `#`, lets the page's JavaScript run, and checks if a real element was created. Finds bugs the server never even sees |
 | **Login support** | Logs in through the site's login form (keeps hidden CSRF tokens) or uses a pasted session cookie. Starts crawling from the page after login. The password is never saved |
 | **Excluded paths** | URLs containing words like `logout`, `reset` or `delete` are never requested, so the scan can't log itself out or wipe data |
 | **Reflected XSS** | Sends a harmless, random marker and checks if it turns into a real HTML tag or attribute. Escaped output is *not* reported |
@@ -151,9 +153,11 @@ WebVuln Scanner/
 │   ├── crawler/
 │   │   ├── crawler.py          # breadth-first crawler, builds injection points
 │   │   ├── url_parser.py       # normalize URLs, extract links/JS endpoints, read parameters
-│   │   └── form_parser.py      # find forms and their fields
+│   │   ├── form_parser.py      # find forms and their fields
+│   │   └── browser_crawler.py  # optional: crawl with a real browser (JavaScript apps)
 │   ├── vulnerabilities/
 │   │   ├── xss_scanner.py
+│   │   ├── dom_xss_scanner.py  # DOM-based XSS (needs the browser option)
 │   │   ├── stored_xss_scanner.py
 │   │   ├── sqli_scanner.py     # error, boolean and time-based
 │   │   ├── command_injection_scanner.py
@@ -165,6 +169,7 @@ WebVuln Scanner/
 │   │   ├── scan_engine.py      # create_scan (checks + queue) and run_scan (all steps)
 │   │   ├── worker.py           # takes scans from the queue, housekeeping
 │   │   ├── safe_connection.py  # SSRF check on every connection (DNS rebinding safe)
+│   │   ├── browser.py          # starts the safe headless browser (DNS pinning, request gate)
 │   │   ├── secret_box.py       # encrypts login secrets while a scan is queued
 │   │   ├── notify.py           # optional "scan finished" email
 │   │   ├── auth.py             # logging in to the TARGET site (form or cookie)
@@ -266,7 +271,12 @@ python -m venv venv
 venv\Scripts\activate          # Windows
 # source venv/bin/activate     # Linux / macOS
 pip install -r requirements.txt
+# optional, for the real-browser option (JavaScript apps):
+pip install -r requirements-browser.txt
 ```
+
+The real-browser option uses **Microsoft Edge or Google Chrome** if one is installed, so nothing big is
+downloaded. If neither is installed, run `python -m playwright install chromium` once.
 
 ## Usage
 
@@ -471,10 +481,13 @@ five-minute demo script.
 
 ## Limitations
 
-- **JavaScript is read, not run.** The crawler finds API paths written in `.js` files, but it doesn't run a
-  real browser. URLs that are built step by step at runtime, and POST/JSON APIs, are not found. That's why
-  only 1 of Juice Shop's many bugs was found.
-- **DOM-based XSS is not detected** (that needs a real browser too).
+- **JavaScript apps need the real-browser option.** Without it, the crawler only reads `.js` files as text,
+  so URLs built at runtime are missed. With it, pages, links and API calls made by JavaScript are found, and
+  DOM-based XSS is checked. It's slower, and only available in local mode.
+- **APIs that take JSON bodies are not tested yet.** The browser option finds them, but the checks send
+  normal form data, so POST requests with JSON bodies (common in single-page apps) are skipped.
+- **The browser opens pages but never clicks buttons**, so actions that only happen after a click (for
+  example a search that runs only when you press Enter) are found only if a link or route leads to them.
 - **Login works with normal login forms and cookies.** Multi-step logins, CAPTCHAs, 2FA and "Sign in with
   Google" style logins are not supported. Use the cookie field for those.
 - **Time-based SQLi covers MySQL/MariaDB and PostgreSQL.** SQL Server would need a stacked query, which is
@@ -496,8 +509,8 @@ five-minute demo script.
 
 ## Future improvements
 
-- Optional headless-browser crawling (for example Playwright) for JavaScript apps and DOM XSS
-- Testing JSON/POST APIs found in JavaScript
+- Testing JSON/POST APIs found by the browser crawl
+- Letting the browser fill in and submit forms, for actions that only happen after a click
 - Compare two scans of the same target to see what was fixed
 
 ---
