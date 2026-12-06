@@ -23,9 +23,9 @@ It has been tested against its own vulnerable test lab, **DVWA** and **OWASP Jui
 I built this project to learn how scanners like OWASP ZAP work on the inside. It is meant for learning
 and for testing your own apps, not for replacing professional tools.
 
-![Demo: starting a scan with login, live progress, results and the HTML report](docs/demo.gif)
+![Demo: starting a scan with login, live progress, results, the admin area and the test lab](docs/demo.gif)
 
-*Demo: a scan of the local test lab with login and stored XSS turned on (about 30 seconds of real time).*
+*Demo: a demo account scans the local test lab with login and stored XSS turned on, then opens the admin area and the test lab.*
 
 ---
 
@@ -363,13 +363,37 @@ lead to one page. The JavaScript endpoint discovery found 80 API paths in `main.
 
 ## Screenshots
 
-| New Scan | Scan Results |
-|---|---|
-| ![New scan](docs/screenshots/new-scan.png) | ![Results](docs/screenshots/scan-results.png) |
+All pictures show a demo account scanning the included test lab.
 
-| Scan History | HTML Report |
+**The scanner**
+
+| Dashboard | New Scan (with login) |
 |---|---|
-| ![History](docs/screenshots/history.png) | ![HTML report](docs/screenshots/html-report.png) |
+| ![Dashboard](docs/screenshots/dashboard.png) | ![New scan](docs/screenshots/new-scan.png) |
+
+| Scan Results | HTML Report |
+|---|---|
+| ![Results](docs/screenshots/scan-results.png) | ![HTML report](docs/screenshots/html-report.png) |
+
+| Scan History | Sign up |
+|---|---|
+| ![History](docs/screenshots/history.png) | ![Sign up](docs/screenshots/sign-up.png) |
+
+**Multi-user and admin (version 2)**
+
+| My websites (ownership proof) | Admin overview |
+|---|---|
+| ![My websites](docs/screenshots/websites.png) | ![Admin overview](docs/screenshots/admin-overview.png) |
+
+| Admin: users | |
+|---|---|
+| ![Admin users](docs/screenshots/admin-users.png) | |
+
+**The vulnerable test lab** (works on laptops and phones, in light and dark mode)
+
+| Lab home (laptop, light mode) | Member login | Phone (dark mode) |
+|---|---|---|
+| ![Lab home](docs/screenshots/lab-home.png) | ![Lab login](docs/screenshots/lab-login.png) | ![Lab on a phone](docs/screenshots/lab-phone.png) |
 
 ---
 
