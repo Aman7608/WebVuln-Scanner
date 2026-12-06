@@ -49,6 +49,9 @@ def test_settings(monkeypatch):
     """Every test starts in local mode with a fixed secret key (no file is written)."""
     monkeypatch.setattr("config.settings.SECRET_KEY", "test-secret-key-only-for-tests")
     monkeypatch.setattr("config.settings.PUBLIC_MODE", False)
+    # Tests never send real email, even if your .env file has email settings
+    monkeypatch.setattr("config.settings.SMTP_HOST", "")
+    monkeypatch.setattr("config.settings.SMTP_FROM", "")
 
 
 @pytest.fixture

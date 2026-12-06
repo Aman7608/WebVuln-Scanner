@@ -12,6 +12,28 @@ import os
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+def load_env_file(path):
+    """Read KEY=value lines from a .env file into the environment.
+
+    This lets you keep settings (like your email login) in one file instead of
+    typing them every time. The .env file is in .gitignore, so it is never
+    uploaded to GitHub. Values already set in the environment win.
+    """
+    if not os.path.exists(path):
+        return
+    with open(path, encoding="utf-8") as file:
+        for line in file:
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            value = value.strip().strip('"').strip("'")
+            os.environ.setdefault(key.strip(), value)
+
+
+load_env_file(os.path.join(BASE_DIR, ".env"))
+
+
 def env_flag(name, default):
     """Read an on/off environment variable such as WEBVULN_REGISTRATION=0."""
     value = os.environ.get(name)

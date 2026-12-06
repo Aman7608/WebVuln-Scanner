@@ -57,7 +57,7 @@ def test_three_wrong_pins_change_nothing(db_path, admin, monkeypatch, capsys):
     db.set_recovery_pin(db_path, admin["id"], hash_password("4827"))
     answers(monkeypatch, "1111", "2222", "3333")
     assert manage.main(["--database", db_path, "reset-password", "admin@example.com"]) == 1
-    assert "Too many wrong PINs" in capsys.readouterr().out
+    assert "Too many wrong tries" in capsys.readouterr().out
     user = db.get_user(db_path, admin["id"])
     assert password_matches(user["password_hash"], "old-password-123")
     assert "password_reset_cli_failed" in [e["action"] for e in db.list_audit_log(db_path)]
@@ -127,3 +127,96 @@ def test_normal_users_do_not_see_the_pin_section(client):
     client.post("/logout", data={"csrf_token": csrf_from(client)})
     register(client, "bob@example.com")
     assert b"Recovery PIN" not in client.get("/account").data
+
+
+# ------------------------------------------------------------------ PIN + email code (two-step)
+@pytest.fixture
+def email_on(monkeypatch):
+    """Pretend email is set up and catch the code instead of really sending it."""
+    monkeypatch.setattr("config.settings.SMTP_HOST", "smtp.example.com")
+    monkeypatch.setattr("config.settings.SMTP_FROM", "scanner@example.com")
+    sent = []
+    monkeypatch.setattr(manage.notify, "send_reset_code",
+                        lambda to, code, minutes: sent.append((to, code)))
+    return sent
+
+
+def test_pin_plus_email_code_resets(db_path, admin, monkeypatch, capsys, email_on):
+    db.set_recovery_pin(db_path, admin["id"], hash_password("4827"))
+    typed = answers(monkeypatch)                       # filled in after the code is "sent"
+    original_send = manage.notify.send_reset_code
+
+    def send_and_type(to, code, minutes):
+        original_send(to, code, minutes)
+        typed.append("4827" + code)                    # PIN first, then the email code
+    monkeypatch.setattr(manage.notify, "send_reset_code", send_and_type)
+
+    assert manage.main(["--database", db_path, "reset-password", "admin@example.com"]) == 0
+    out = capsys.readouterr().out
+    assert email_on[0][0] == "admin@example.com" and len(email_on[0][1]) == 6
+    assert "a****@example.com" in out                  # destination shown, but masked
+    assert password_matches(db.get_user(db_path, admin["id"])["password_hash"], temporary_password(out))
+    assert "password_reset_code_sent" in [e["action"] for e in db.list_audit_log(db_path)]
+
+
+def test_right_pin_but_wrong_email_code_fails(db_path, admin, monkeypatch, capsys, email_on):
+    db.set_recovery_pin(db_path, admin["id"], hash_password("4827"))
+    answers(monkeypatch, "4827000000", "4827111111", "4827222222")
+    assert manage.main(["--database", db_path, "reset-password", "admin@example.com"]) == 1
+    assert password_matches(db.get_user(db_path, admin["id"])["password_hash"], "old-password-123")
+
+
+def test_right_email_code_but_wrong_pin_fails(db_path, admin, monkeypatch, capsys, email_on):
+    db.set_recovery_pin(db_path, admin["id"], hash_password("4827"))
+    typed = answers(monkeypatch)
+    monkeypatch.setattr(manage.notify, "send_reset_code",
+                        lambda to, code, minutes: typed.extend(["1111" + code] * 3))
+    assert manage.main(["--database", db_path, "reset-password", "admin@example.com"]) == 1
+    assert "Too many wrong tries" in capsys.readouterr().out
+
+
+def test_expired_email_code_is_refused(db_path, admin, monkeypatch, capsys, email_on):
+    db.set_recovery_pin(db_path, admin["id"], hash_password("4827"))
+    clock = [1000.0]
+    monkeypatch.setattr(manage.time, "monotonic", lambda: clock[0])
+    sent_code = []
+    monkeypatch.setattr(manage.notify, "send_reset_code",
+                        lambda to, code, minutes: sent_code.append(code))
+
+    def type_after_11_minutes(prompt):
+        clock[0] += 11 * 60                            # the person waits too long
+        return "4827" + sent_code[0]
+    monkeypatch.setattr(manage, "ask", type_after_11_minutes)
+    assert manage.main(["--database", db_path, "reset-password", "admin@example.com"]) == 1
+    assert "expired" in capsys.readouterr().out
+
+
+def test_email_failure_changes_nothing(db_path, admin, monkeypatch, capsys, email_on):
+    db.set_recovery_pin(db_path, admin["id"], hash_password("4827"))
+
+    def broken(to, code, minutes):
+        raise OSError("connection refused")
+    monkeypatch.setattr(manage.notify, "send_reset_code", broken)
+    assert manage.main(["--database", db_path, "reset-password", "admin@example.com"]) == 1
+    assert "Could not send the email code" in capsys.readouterr().out
+    assert password_matches(db.get_user(db_path, admin["id"])["password_hash"], "old-password-123")
+
+
+def test_without_email_only_pin_is_used_and_it_says_so(db_path, admin, monkeypatch, capsys):
+    db.set_recovery_pin(db_path, admin["id"], hash_password("4827"))
+    answers(monkeypatch, "4827")
+    assert manage.main(["--database", db_path, "reset-password", "admin@example.com"]) == 0
+    assert "email is not set up" in capsys.readouterr().out
+
+
+def test_env_file_is_read(tmp_path, monkeypatch):
+    from config.settings import load_env_file
+    env = tmp_path / ".env"
+    env.write_text("# a comment\nWEBVULN_TEST_VALUE='from file'\nWEBVULN_ALREADY=file\n", encoding="utf-8")
+    monkeypatch.delenv("WEBVULN_TEST_VALUE", raising=False)
+    monkeypatch.setenv("WEBVULN_ALREADY", "environment")
+    load_env_file(str(env))
+    import os
+    assert os.environ["WEBVULN_TEST_VALUE"] == "from file"
+    assert os.environ["WEBVULN_ALREADY"] == "environment"      # real environment wins
+    monkeypatch.delenv("WEBVULN_TEST_VALUE")

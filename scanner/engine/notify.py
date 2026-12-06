@@ -48,3 +48,28 @@ def send_scan_finished(to_address, scan):
     except (OSError, smtplib.SMTPException) as error:
         logger.warning("Could not send email to %s: %s", to_address, error)
         return False
+
+
+def send_reset_code(to_address, code, minutes_valid):
+    """Email the one-time code for manage.py reset-password.
+
+    Raises an error if sending fails, because the reset cannot go on without it.
+    """
+    if not email_enabled():
+        raise RuntimeError("Email is not set up (WEBVULN_SMTP_HOST and WEBVULN_SMTP_FROM).")
+    message = EmailMessage()
+    message["From"] = settings.SMTP_FROM
+    message["To"] = to_address
+    message["Subject"] = "WebVuln Scanner: your admin password reset code"
+    message.set_content(
+        f"Your reset code is: {code}\n\n"
+        f"Type your 4-digit recovery PIN followed by this code, as one number, in the terminal.\n"
+        f"The code works once and expires in {minutes_valid} minutes.\n\n"
+        "If you did not run 'manage.py reset-password', someone has access to the computer or "
+        "server where WebVuln Scanner runs. Do not share this code."
+    )
+    with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=20) as smtp:
+        smtp.starttls()
+        if settings.SMTP_USER:
+            smtp.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
+        smtp.send_message(message)

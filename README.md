@@ -140,7 +140,7 @@ WebVuln Scanner/
 ├── app.py                      # builds the Flask app; "python app.py" = local mode
 ├── serve.py                    # production web server (Waitress), public mode
 ├── worker.py                   # scan worker process, public mode
-├── manage.py                   # admin tools: list-users, reset-password (needs the recovery PIN)
+├── manage.py                   # admin tools: list-users, reset-password (PIN + email code)
 ├── config/
 │   ├── settings.py             # mode, allowlist, limits, quotas, database URL
 │   ├── live_settings.py        # settings the admin can change on the Settings page
@@ -327,10 +327,27 @@ docker compose up -d --build
   ```powershell
   python manage.py reset-password you@example.com
   ```
-  It first asks for your **4-digit recovery PIN** (typing is hidden, 3 tries), then prints a temporary
-  password. You must choose a new password straight after logging in. Set or change the PIN on your
-  **Account** page. If no PIN is set yet, the tool asks you to choose one first. The tool isn't part of the
-  website, so nobody on the internet can use it. `python manage.py list-users` shows all accounts.
+  It checks **two things only the real admin has**:
+  1. it emails a **6-digit code** to the admin's address (it works once and expires in 10 minutes)
+  2. you type your **4-digit recovery PIN followed by that code**, as one 10-digit "complete code"
+     (for example PIN `4827` + code `193052` = `4827193052`; typing is hidden, 3 tries)
+
+  It then prints a temporary password, and you must choose a new password straight after logging in.
+  Set or change the PIN on your **Account** page. If no PIN is set yet, the tool asks you to choose one
+  first. The tool isn't part of the website, so nobody on the internet can use it.
+  `python manage.py list-users` shows all accounts.
+
+  **Setting up email (needed for the email code).** Create a file called `.env` in the project folder. It
+  is in `.gitignore`, so it is never uploaded. For Gmail, first turn on 2-Step Verification, then create
+  an **App password** at https://myaccount.google.com/apppasswords and paste it in:
+  ```
+  WEBVULN_SMTP_HOST=smtp.gmail.com
+  WEBVULN_SMTP_PORT=587
+  WEBVULN_SMTP_USER=you@gmail.com
+  WEBVULN_SMTP_PASSWORD=the-16-letter-app-password
+  WEBVULN_SMTP_FROM=you@gmail.com
+  ```
+  Without email settings the tool still works, but it checks only the PIN and says so.
 
 ---
 
