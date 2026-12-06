@@ -86,9 +86,30 @@ def resolve_host(hostname):
     return sorted({result[4][0] for result in results})
 
 
+# Some networks (often mobile and IPv6-only Wi-Fi) use "NAT64": they wrap a normal
+# IPv4 address inside this IPv6 range, e.g. 64:ff9b::3652:16d6 = 54.82.22.214.
+NAT64_PREFIX = ipaddress.ip_network("64:ff9b::/96")
+
+
+def real_ip(ip_text):
+    """Unwrap IPv4 addresses hidden inside IPv6 (NAT64 or ::ffff:a.b.c.d).
+
+    The safety checks must judge the address that is really contacted:
+    64:ff9b::7f00:1 is really 127.0.0.1 and must be blocked, while
+    64:ff9b::3652:16d6 is really 54.82.22.214, a normal internet address.
+    """
+    ip = ipaddress.ip_address(ip_text.split("%")[0])  # remove IPv6 zone like %eth0
+    if ip.version == 6:
+        if ip in NAT64_PREFIX:
+            return ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
+        if ip.ipv4_mapped:
+            return ip.ipv4_mapped
+    return ip
+
+
 def is_private_ip(ip_text):
     """Return True for loopback, private, link-local and other internal addresses."""
-    ip = ipaddress.ip_address(ip_text.split("%")[0])  # remove IPv6 zone like %eth0
+    ip = real_ip(ip_text)
     return (
         ip.is_private
         or ip.is_loopback
@@ -105,7 +126,7 @@ def is_connection_allowed(hostname, ip_text):
 
     Called right before EVERY connection, after the name was looked up.
     """
-    if ip_text in ALWAYS_BLOCKED_IPS:
+    if ip_text in ALWAYS_BLOCKED_IPS or str(real_ip(ip_text)) in ALWAYS_BLOCKED_IPS:
         return False
     if not is_private_ip(ip_text):
         return True
@@ -150,7 +171,7 @@ def check_target(url, user_id=None, db_path=None):
 
     ip_addresses = resolve_host(hostname)
     for ip_text in ip_addresses:
-        if ip_text in ALWAYS_BLOCKED_IPS:
+        if ip_text in ALWAYS_BLOCKED_IPS or str(real_ip(ip_text)) in ALWAYS_BLOCKED_IPS:
             raise TargetError("Cloud metadata addresses can never be scanned.")
         if not is_connection_allowed(hostname, ip_text):
             if settings.PUBLIC_MODE:

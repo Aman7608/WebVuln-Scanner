@@ -64,3 +64,39 @@ def test_proxy_settings_are_ignored(lab_url, monkeypatch):
     handler = RequestHandler(lab_url, delay=0)
     assert handler.session.trust_env is False
     assert handler.get(lab_url + "/").status_code == 200
+
+
+# ------------------------------------------------------------------ NAT64 / IPv4-in-IPv6 networks
+@pytest.mark.parametrize("ip, expected", [
+    ("64:ff9b::3652:16d6", "54.82.22.214"),       # NAT64 wrapping a public address
+    ("64:ff9b::7f00:1", "127.0.0.1"),             # NAT64 wrapping localhost
+    ("::ffff:10.0.0.5", "10.0.0.5"),              # IPv4-mapped IPv6
+    ("2606:4700::1", "2606:4700::1"),             # normal IPv6 stays the same
+])
+def test_real_ip_unwraps_hidden_ipv4(ip, expected):
+    assert str(target_manager.real_ip(ip)) == expected
+
+
+def test_nat64_public_address_is_allowed(monkeypatch):
+    """On IPv6-only networks DNS answers 64:ff9b::x for normal internet sites."""
+    for public_mode in (False, True):
+        monkeypatch.setattr("config.settings.PUBLIC_MODE", public_mode)
+        assert target_manager.is_connection_allowed("zero.webappsecurity.com", "64:ff9b::3652:16d6")
+
+
+@pytest.mark.parametrize("hidden", ["64:ff9b::7f00:1", "64:ff9b::a00:5", "64:ff9b::c0a8:101",
+                                    "::ffff:127.0.0.1"])
+def test_nat64_cannot_hide_internal_addresses(hidden, monkeypatch):
+    monkeypatch.setattr("config.settings.PUBLIC_MODE", True)
+    assert not target_manager.is_connection_allowed("evil.example.com", hidden)
+
+
+def test_nat64_cannot_hide_cloud_metadata(monkeypatch):
+    monkeypatch.setattr("config.settings.ALLOWED_HOSTS", ["64:ff9b::a9fe:a9fe"])
+    assert not target_manager.is_connection_allowed("64:ff9b::a9fe:a9fe", "64:ff9b::a9fe:a9fe")   # 169.254.169.254
+
+
+def test_check_target_accepts_nat64_site(monkeypatch):
+    monkeypatch.setattr("config.settings.ALLOWED_HOSTS", ["zero.webappsecurity.com"])
+    monkeypatch.setattr(target_manager, "resolve_host", lambda host: ["64:ff9b::3652:16d6"])
+    assert target_manager.check_target("http://zero.webappsecurity.com/")["host"] == "zero.webappsecurity.com"
