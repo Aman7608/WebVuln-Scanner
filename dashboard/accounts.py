@@ -14,7 +14,7 @@ from flask import (Blueprint, current_app, flash, g, redirect, render_template, 
 from config import live_settings, settings
 from dashboard.security import (audit, clean_email, client_ip, hash_password, log_user_in,
                                 login_required, password_matches, password_problem,
-                                safe_next_url)
+                                pin_problem, safe_next_url)
 from database import db
 
 accounts_bp = Blueprint("accounts", __name__)
@@ -130,6 +130,18 @@ def account():
                 db.update_password(db_path(), g.user["id"], hash_password(new_password))
                 audit("password_changed")
                 message = "Password changed."
+        elif action == "recovery_pin" and g.user["is_admin"]:
+            pin = request.form.get("new_pin", "")
+            if not password_matches(g.user["password_hash"], request.form.get("pin_password", "")):
+                error = "Your current password is wrong. The PIN was not changed."
+            elif pin_problem(pin):
+                error = pin_problem(pin)
+            elif pin != request.form.get("new_pin_again", ""):
+                error = "The two PINs are not the same."
+            else:
+                db.set_recovery_pin(db_path(), g.user["id"], hash_password(pin))
+                audit("recovery_pin_set", "from the Account page")
+                message = "Recovery PIN saved. Keep it somewhere safe: you need it to reset your password."
         elif action == "delete_scans":
             for scan in db.list_scans(db_path(), user_id=g.user["id"]):
                 if scan["status"] not in ("queued", "running"):

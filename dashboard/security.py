@@ -41,6 +41,19 @@ def password_problem(password):
     return None
 
 
+WEAK_PINS = {"1234", "4321", "0123", "3210", "1212", "2580", "6969", "1004", "2000", "1122"}
+
+
+def pin_problem(pin):
+    """Return a message if a 4-digit recovery PIN is not acceptable, otherwise None."""
+    pin = pin or ""
+    if not re.fullmatch(r"[0-9]{4}", pin):
+        return "The recovery PIN must be exactly 4 digits."
+    if len(set(pin)) == 1 or pin in WEAK_PINS:
+        return "That PIN is too easy to guess (like 1111 or 1234). Choose another."
+    return None
+
+
 def clean_email(email):
     email = (email or "").strip().lower()
     return email if EMAIL_PATTERN.match(email) else None

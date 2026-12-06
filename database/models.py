@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS users (
     notify_by_email INTEGER NOT NULL DEFAULT 0,
     is_blocked      INTEGER NOT NULL DEFAULT 0,   -- blocked users cannot log in
     must_change_password INTEGER NOT NULL DEFAULT 0,  -- set after an admin password reset
+    recovery_pin_hash TEXT DEFAULT '',    -- admins: hash of the 4-digit PIN for manage.py reset-password
     created_at      TEXT NOT NULL,
     last_login_at   TEXT
 );
@@ -151,6 +152,7 @@ NEW_SCAN_COLUMNS = {
 NEW_USER_COLUMNS = {
     "is_blocked": "INTEGER NOT NULL DEFAULT 0",
     "must_change_password": "INTEGER NOT NULL DEFAULT 0",
+    "recovery_pin_hash": "TEXT DEFAULT ''",
 }
 
 # Possible values of scans.status

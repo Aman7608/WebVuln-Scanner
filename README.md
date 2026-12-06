@@ -140,6 +140,7 @@ WebVuln Scanner/
 ├── app.py                      # builds the Flask app; "python app.py" = local mode
 ├── serve.py                    # production web server (Waitress), public mode
 ├── worker.py                   # scan worker process, public mode
+├── manage.py                   # admin tools: list-users, reset-password (needs the recovery PIN)
 ├── config/
 │   ├── settings.py             # mode, allowlist, limits, quotas, database URL
 │   ├── live_settings.py        # settings the admin can change on the Settings page
@@ -318,6 +319,18 @@ domain, and prove ownership with the file or DNS record shown there.
 cp .env.example .env      # fill in your domain and secrets
 docker compose up -d --build
 ```
+
+**Forgot a password?**
+- **A normal user:** the admin opens **Admin → Users → Reset password**. The user gets a one-time temporary
+  password and must choose a new one at the next login.
+- **The admin:** run this on the computer or server where the app runs:
+  ```powershell
+  python manage.py reset-password you@example.com
+  ```
+  It first asks for your **4-digit recovery PIN** (typing is hidden, 3 tries), then prints a temporary
+  password. You must choose a new password straight after logging in. Set or change the PIN on your
+  **Account** page. If no PIN is set yet, the tool asks you to choose one first. The tool isn't part of the
+  website, so nobody on the internet can use it. `python manage.py list-users` shows all accounts.
 
 ---
 

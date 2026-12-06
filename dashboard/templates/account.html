@@ -32,6 +32,25 @@
     {% endif %}
   </div>
 
+  {% if current_user.is_admin %}
+  <div class="settings-block">
+    <h2>Recovery PIN (admins)</h2>
+    <p class="dim">If you forget your password, run <code>python manage.py reset-password {{ current_user.email }}</code>
+      on this computer. It asks for this 4-digit PIN first.
+      {% if current_user.recovery_pin_hash %}<span class="badge-ok">PIN is set</span>{% else %}<span class="badge-wait">No PIN set yet</span>{% endif %}</p>
+    <form method="post" class="form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="recovery_pin">
+      <div class="grid">
+        <label><span>Current password</span><input type="password" name="pin_password" required autocomplete="current-password"></label>
+        <label><span>New 4-digit PIN</span><input type="password" name="new_pin" required inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off"></label>
+        <label><span>PIN again</span><input type="password" name="new_pin_again" required inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off"></label>
+      </div>
+      <div><button type="submit" class="btn btn-ghost">{{ 'Change PIN' if current_user.recovery_pin_hash else 'Set PIN' }}</button></div>
+    </form>
+  </div>
+  {% endif %}
+
   <div class="settings-block">
     <h2>Change password</h2>
     <form method="post" class="form">

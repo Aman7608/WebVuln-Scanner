@@ -184,6 +184,12 @@ def set_blocked(db_path, user_id, blocked):
                 request_cancel(db_path, scan["id"])
 
 
+def set_recovery_pin(db_path, user_id, pin_hash):
+    """Save the hash of an admin's 4-digit recovery PIN (never the PIN itself)."""
+    with connect(db_path) as conn:
+        conn.execute("UPDATE users SET recovery_pin_hash = ? WHERE id = ?", (pin_hash, user_id))
+
+
 def set_temporary_password(db_path, user_id, password_hash):
     """Admin password reset: the user must choose a new password at the next login."""
     with connect(db_path) as conn:
